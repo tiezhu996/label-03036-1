@@ -16,18 +16,22 @@ export interface MonthlySummary {
   updatedAt?: string
 }
 
-export function getMonthlySummaryList(params: {
+export interface GetMonthlySummaryListParams {
   page: number
   size: number
   year?: number
   month?: number
   staffNumber?: string
-}) {
+  route?: string
+  excludeResigned?: boolean
+}
+
+export function getMonthlySummaryList(params: GetMonthlySummaryListParams) {
   return request.get('/monthly-summary', { params })
 }
 
-export function getStatistics(year?: number, month?: number) {
-  return request.get('/monthly-summary/statistics', { params: { year, month } })
+export function getStatistics(year?: number, month?: number, route?: string) {
+  return request.get('/monthly-summary/statistics', { params: { year, month, route } })
 }
 
 export function importMonthlySummary(file: File) {
@@ -38,9 +42,9 @@ export function importMonthlySummary(file: File) {
   })
 }
 
-export function exportMonthlySummary(year?: number, month?: number) {
+export function exportMonthlySummary(year?: number, month?: number, route?: string) {
   return request.get('/monthly-summary/export', {
-    params: { year, month },
+    params: { year, month, route },
     responseType: 'blob'
   })
 }

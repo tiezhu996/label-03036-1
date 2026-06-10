@@ -13,10 +13,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/staff")
@@ -31,15 +33,37 @@ public class StaffController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String route,
+            @RequestParam(required = false) String status,
             HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "staff_management", "view");
         
+        List<String> permissionRoutes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
+                null : permissionService.getRoutePermissions(currentUser.getId());
+        
+        List<String> queryRoutes = permissionRoutes;
+        if (StringUtils.hasText(route)) {
+            if (permissionRoutes == null) {
+                queryRoutes = List.of(route);
+            } else if (permissionRoutes.contains(route)) {
+                queryRoutes = List.of(route);
+            }
+        }
+        
+        Page<Staff> result = staffService.list(page, size, keyword, queryRoutes, status);
+        return Result.success(PageResult.of(result));
+    }
+
+    @GetMapping("/available")
+    public Result<List<Staff>> listAvailableForAttendance(HttpServletRequest request) {
+        Account currentUser = SessionUtil.getCurrentUser(request);
+        permissionService.checkModulePermission(currentUser, "daily_attendance", "view");
+        
         List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
                 null : permissionService.getRoutePermissions(currentUser.getId());
         
-        Page<Staff> result = staffService.list(page, size, keyword, routes);
-        return Result.success(PageResult.of(result));
+        return Result.success(staffService.listAvailableForAttendance(routes));
     }
 
     @GetMapping("/{id}")
@@ -69,6 +93,16 @@ public class StaffController {
         return Result.success();
     }
 
+    @PutMapping("/{id}/status")
+    public Result<Void> updateStatus(@PathVariable Long id, @RequestBody Map<String, String> body,
+                                     HttpServletRequest request) {
+        Account currentUser = SessionUtil.getCurrentUser(request);
+        permissionService.checkModulePermission(currentUser, "staff_management", "edit");
+        
+        staffService.updateStatus(id, body.get("status"));
+        return Result.success();
+    }
+
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id, HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
@@ -89,14 +123,25 @@ public class StaffController {
 
     @GetMapping("/export")
     public void exportExcel(@RequestParam(required = false) String keyword,
+                            @RequestParam(required = false) String route,
+                            @RequestParam(required = false) String status,
                             HttpServletRequest request, HttpServletResponse response) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "staff_management", "view");
         
-        List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
+        List<String> permissionRoutes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
                 null : permissionService.getRoutePermissions(currentUser.getId());
         
-        staffService.exportExcel(response, keyword, routes);
+        List<String> queryRoutes = permissionRoutes;
+        if (StringUtils.hasText(route)) {
+            if (permissionRoutes == null) {
+                queryRoutes = List.of(route);
+            } else if (permissionRoutes.contains(route)) {
+                queryRoutes = List.of(route);
+            }
+        }
+        
+        staffService.exportExcel(response, keyword, queryRoutes, status);
     }
 
     @GetMapping("/template")

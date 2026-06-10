@@ -45,13 +45,34 @@
             value-format="YYYY-MM"
             @change="handleMonthChange"
           />
+          <el-select
+            v-model="queryParams.route"
+            placeholder="选择线路"
+            clearable
+            style="width: 120px; margin-left: 8px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="route in routes"
+              :key="route"
+              :label="route"
+              :value="route"
+            />
+          </el-select>
           <el-input
             v-model="queryParams.staffNumber"
             placeholder="职号"
             clearable
-            style="width: 150px"
+            style="width: 150px; margin-left: 8px"
             @keyup.enter="handleSearch"
           />
+          <el-checkbox
+            v-model="queryParams.excludeResigned"
+            style="margin-left: 8px"
+            @change="handleSearch"
+          >
+            隐藏离职人员
+          </el-checkbox>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="handleAggregate">汇总计算</el-button>
         </div>
@@ -120,12 +141,15 @@ import {
   exportMonthlySummary,
   downloadMonthlySummaryTemplate,
   aggregateMonthlySummary,
-  type MonthlySummary
+  type MonthlySummary,
+  type GetMonthlySummaryListParams
 } from '@/api/monthlySummary'
+import { getRoutes } from '@/api/dailyAttendance'
 import dayjs from 'dayjs'
 
 const tableData = ref<MonthlySummary[]>([])
 const total = ref(0)
+const routes = ref<string[]>([])
 const statistics = ref<any>({})
 // 默认查询上个月（因为测试数据在上个月）
 const lastMonth = dayjs().subtract(1, 'month')
@@ -136,12 +160,14 @@ const attendanceChartRef = ref<HTMLElement>()
 let workHoursChart: echarts.ECharts | null = null
 let attendanceChart: echarts.ECharts | null = null
 
-const queryParams = reactive({
+const queryParams = reactive<GetMonthlySummaryListParams>({
   page: 1,
   size: 10,
   year: lastMonth.year(),
   month: lastMonth.month() + 1,
-  staffNumber: ''
+  staffNumber: '',
+  route: '',
+  excludeResigned: true
 })
 
 const fetchData = async () => {
@@ -150,8 +176,13 @@ const fetchData = async () => {
   total.value = res.data.total
 }
 
+const fetchRoutes = async () => {
+  const res = await getRoutes()
+  routes.value = res.data
+}
+
 const fetchStatistics = async () => {
-  const res = await getStatistics(queryParams.year, queryParams.month)
+  const res = await getStatistics(queryParams.year, queryParams.month, queryParams.route)
   statistics.value = res.data
   updateCharts()
 }
@@ -266,13 +297,11 @@ const handleResize = () => {
 const parseSymbols = (symbolsStr: string): string[] => {
   if (!symbolsStr) return []
   try {
-    // 尝试解析JSON格式
     const parsed = JSON.parse(symbolsStr)
     if (Array.isArray(parsed)) {
       return parsed.map((item: any) => item.symbol || item)
     }
   } catch {
-    // 降级为逗号分隔格式
     return symbolsStr.split(',')
   }
   return []
@@ -327,7 +356,7 @@ const handleImport = async (file: File) => {
 }
 
 const handleExport = async () => {
-  const res = await exportMonthlySummary(queryParams.year, queryParams.month)
+  const res = await exportMonthlySummary(queryParams.year, queryParams.month, queryParams.route)
   const blob = new Blob([res as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -350,6 +379,7 @@ const handleDownloadTemplate = async () => {
 
 onMounted(() => {
   fetchData()
+  fetchRoutes()
   fetchStatistics()
   nextTick(() => {
     initCharts()

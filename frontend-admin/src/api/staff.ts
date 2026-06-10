@@ -1,21 +1,42 @@
 import request from '@/utils/request'
 
+export type StaffStatus = 'active' | 'resigned' | 'transferred'
+
+export const StaffStatusLabel: Record<StaffStatus, string> = {
+  active: '在职',
+  resigned: '离职',
+  transferred: '调线'
+}
+
 export interface Staff {
   id?: number
   name: string
   staffNumber: string
   employeeId: string
   assignedRoute?: string
+  status?: StaffStatus
   createdAt?: string
   updatedAt?: string
 }
 
-export function getStaffList(params: { page: number; size: number; keyword?: string }) {
+export interface GetStaffListParams {
+  page: number
+  size: number
+  keyword?: string
+  route?: string
+  status?: StaffStatus | ''
+}
+
+export function getStaffList(params: GetStaffListParams) {
   return request.get('/staff', { params })
 }
 
 export function getStaffById(id: number) {
   return request.get(`/staff/${id}`)
+}
+
+export function getAvailableStaff() {
+  return request.get<Staff[]>('/staff/available')
 }
 
 export function createStaff(data: Staff) {
@@ -24,6 +45,10 @@ export function createStaff(data: Staff) {
 
 export function updateStaff(id: number, data: Staff) {
   return request.put(`/staff/${id}`, data)
+}
+
+export function updateStaffStatus(id: number, status: StaffStatus) {
+  return request.put(`/staff/${id}/status`, { status })
 }
 
 export function deleteStaff(id: number) {
@@ -38,9 +63,9 @@ export function importStaff(file: File) {
   })
 }
 
-export function exportStaff(keyword?: string) {
+export function exportStaff(keyword?: string, route?: string, status?: StaffStatus | '') {
   return request.get('/staff/export', {
-    params: { keyword },
+    params: { keyword, route, status },
     responseType: 'blob'
   })
 }

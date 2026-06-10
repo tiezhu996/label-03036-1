@@ -10,6 +10,34 @@
             style="width: 200px"
             @keyup.enter="handleSearch"
           />
+          <el-select
+            v-model="queryParams.route"
+            placeholder="线路筛选"
+            clearable
+            style="width: 120px; margin-left: 8px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="r in routes"
+              :key="r"
+              :label="r"
+              :value="r"
+            />
+          </el-select>
+          <el-select
+            v-model="queryParams.status"
+            placeholder="状态筛选"
+            clearable
+            style="width: 120px; margin-left: 8px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="(label, value) in StaffStatusLabel"
+              :key="value"
+              :label="label"
+              :value="value"
+            />
+          </el-select>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button
             v-if="userStore.hasModulePermission('staff_management', 'edit')"
@@ -37,8 +65,13 @@
         <el-table-column prop="staffNumber" label="职号" min-width="120" />
         <el-table-column prop="employeeId" label="员工号" min-width="120" />
         <el-table-column prop="assignedRoute" label="所属线路" min-width="120" />
+        <el-table-column label="状态" min-width="100">
+          <template #default="{ row }">
+            <el-tag :type="getStatusTagType(row.status)">{{ getStatusLabel(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="180" :formatter="formatDate" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="userStore.hasModulePermission('staff_management', 'edit')"
@@ -48,6 +81,27 @@
             >
               编辑
             </el-button>
+            <el-dropdown
+              v-if="userStore.hasModulePermission('staff_management', 'edit')"
+              trigger="click"
+              @command="(status: StaffStatus) => handleStatusChange(row, status)"
+            >
+              <el-button type="primary" link>
+                改状态<el-icon class="el-icon--right"><arrow-down /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="(label, value) in StaffStatusLabel"
+                    :key="value"
+                    :command="value"
+                    :disabled="row.status === value"
+                  >
+                    {{ label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button
               v-if="userStore.hasModulePermission('staff_management', 'delete')"
               type="danger"
@@ -94,6 +148,16 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="状态" prop="status">
+          <el-select v-model="form.status" placeholder="选择状态" style="width: 100%">
+            <el-option
+              v-for="(label, value) in StaffStatusLabel"
+              :key="value"
+              :label="label"
+              :value="value"
+            />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -106,6 +170,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { ArrowDown } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import {
@@ -113,10 +178,14 @@ import {
   createStaff,
   updateStaff,
   deleteStaff,
+  updateStaffStatus,
   importStaff,
   exportStaff,
   downloadStaffTemplate,
-  type Staff
+  StaffStatusLabel,
+  type Staff,
+  type StaffStatus,
+  type GetStaffListParams
 } from '@/api/staff'
 import { getRoutes } from '@/api/dailyAttendance'
 import dayjs from 'dayjs'
@@ -131,23 +200,39 @@ const submitLoading = ref(false)
 const formRef = ref<FormInstance>()
 const currentId = ref<number>()
 
-const queryParams = reactive({
+const queryParams = reactive<GetStaffListParams>({
   page: 1,
   size: 10,
-  keyword: ''
+  keyword: '',
+  route: '',
+  status: ''
 })
 
 const form = reactive<Staff>({
   name: '',
   staffNumber: '',
   employeeId: '',
-  assignedRoute: ''
+  assignedRoute: '',
+  status: 'active'
 })
 
 const rules: FormRules = {
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   staffNumber: [{ required: true, message: '请输入职号', trigger: 'blur' }],
   employeeId: [{ required: true, message: '请输入员工号', trigger: 'blur' }]
+}
+
+const getStatusLabel = (status?: StaffStatus) => {
+  return status ? StaffStatusLabel[status] : '在职'
+}
+
+const getStatusTagType = (status?: StaffStatus) => {
+  switch (status) {
+    case 'active': return 'success'
+    case 'resigned': return 'danger'
+    case 'transferred': return 'warning'
+    default: return 'info'
+  }
 }
 
 const formatDate = (_row: any, _column: any, cellValue: string) => {
@@ -176,6 +261,7 @@ const resetForm = () => {
   form.staffNumber = ''
   form.employeeId = ''
   form.assignedRoute = ''
+  form.status = 'active'
 }
 
 const handleAdd = () => {
@@ -191,7 +277,20 @@ const handleEdit = (row: Staff) => {
   form.staffNumber = row.staffNumber
   form.employeeId = row.employeeId
   form.assignedRoute = row.assignedRoute || ''
+  form.status = row.status || 'active'
   dialogVisible.value = true
+}
+
+const handleStatusChange = async (row: Staff, newStatus: StaffStatus) => {
+  if (!row.id) return
+  await ElMessageBox.confirm(
+    `确定要将「${row.name}」状态改为「${StaffStatusLabel[newStatus]}」吗？`,
+    '提示',
+    { type: 'warning' }
+  )
+  await updateStaffStatus(row.id, newStatus)
+  ElMessage.success('状态更新成功')
+  fetchData()
 }
 
 const handleSubmit = async () => {
@@ -234,7 +333,7 @@ const handleImport = async (file: File) => {
 }
 
 const handleExport = async () => {
-  const res = await exportStaff(queryParams.keyword)
+  const res = await exportStaff(queryParams.keyword, queryParams.route, queryParams.status)
   const blob = new Blob([res as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
