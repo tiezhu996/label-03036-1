@@ -3,8 +3,10 @@ package com.busfleet.attendance.controller;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.busfleet.attendance.common.PageResult;
 import com.busfleet.attendance.common.Result;
+import com.busfleet.attendance.constant.RouteConstants;
 import com.busfleet.attendance.entity.Account;
 import com.busfleet.attendance.entity.MonthlySummary;
+import com.busfleet.attendance.exception.ForbiddenException;
 import com.busfleet.attendance.service.MonthlySummaryService;
 import com.busfleet.attendance.service.PermissionService;
 import com.busfleet.attendance.util.SessionUtil;
@@ -12,9 +14,11 @@ import com.busfleet.attendance.vo.ImportResultVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -32,11 +36,21 @@ public class MonthlySummaryController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) String staffNumber,
+            @RequestParam(required = false) String route,
+            @RequestParam(required = false) String employmentStatus,
             HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "monthly_summary", "view");
         
-        Page<MonthlySummary> result = summaryService.list(page, size, year, month, staffNumber);
+        List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
+                null : permissionService.getRoutePermissions(currentUser.getId());
+
+        if (StringUtils.hasText(route) && routes != null && !routes.contains(route)) {
+            throw new ForbiddenException("无权限查看该线路的汇总数据");
+        }
+        
+        Page<MonthlySummary> result = summaryService.list(page, size, year, month,
+                staffNumber, route, employmentStatus, routes);
         return Result.success(PageResult.of(result));
     }
 
@@ -44,11 +58,20 @@ public class MonthlySummaryController {
     public Result<Map<String, Object>> getStatistics(
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) String route,
+            @RequestParam(required = false) String employmentStatus,
             HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "monthly_summary", "view");
+
+        List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ?
+                null : permissionService.getRoutePermissions(currentUser.getId());
+
+        if (StringUtils.hasText(route) && routes != null && !routes.contains(route)) {
+            throw new ForbiddenException("无权限查看该线路的统计数据");
+        }
         
-        return Result.success(summaryService.getStatistics(year, month));
+        return Result.success(summaryService.getStatistics(year, month, route, employmentStatus, routes));
     }
 
     @PostMapping("/import")
@@ -64,11 +87,20 @@ public class MonthlySummaryController {
     public void exportExcel(
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) String route,
+            @RequestParam(required = false) String employmentStatus,
             HttpServletRequest request, HttpServletResponse response) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "monthly_summary", "view");
+
+        List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ?
+                null : permissionService.getRoutePermissions(currentUser.getId());
+
+        if (StringUtils.hasText(route) && routes != null && !routes.contains(route)) {
+            throw new ForbiddenException("无权限导出该线路的汇总数据");
+        }
         
-        summaryService.exportExcel(response, year, month);
+        summaryService.exportExcel(response, year, month, route, employmentStatus, routes);
     }
 
     @GetMapping("/template")

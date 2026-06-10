@@ -45,6 +45,34 @@
             value-format="YYYY-MM"
             @change="handleMonthChange"
           />
+          <el-select
+            v-model="queryParams.route"
+            placeholder="所属线路"
+            clearable
+            style="width: 160px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="route in routes"
+              :key="route"
+              :label="route"
+              :value="route"
+            />
+          </el-select>
+          <el-select
+            v-model="queryParams.employmentStatus"
+            placeholder="人员状态"
+            clearable
+            style="width: 140px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="item in staffStatusOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
           <el-input
             v-model="queryParams.staffNumber"
             placeholder="职号"
@@ -122,10 +150,13 @@ import {
   aggregateMonthlySummary,
   type MonthlySummary
 } from '@/api/monthlySummary'
+import { getRoutes } from '@/api/dailyAttendance'
+import { staffStatusOptions } from '@/api/staff'
 import dayjs from 'dayjs'
 
 const tableData = ref<MonthlySummary[]>([])
 const total = ref(0)
+const routes = ref<string[]>([])
 const statistics = ref<any>({})
 // 默认查询上个月（因为测试数据在上个月）
 const lastMonth = dayjs().subtract(1, 'month')
@@ -141,7 +172,9 @@ const queryParams = reactive({
   size: 10,
   year: lastMonth.year(),
   month: lastMonth.month() + 1,
-  staffNumber: ''
+  staffNumber: '',
+  route: '',
+  employmentStatus: ''
 })
 
 const fetchData = async () => {
@@ -151,9 +184,19 @@ const fetchData = async () => {
 }
 
 const fetchStatistics = async () => {
-  const res = await getStatistics(queryParams.year, queryParams.month)
+  const res = await getStatistics({
+    year: queryParams.year,
+    month: queryParams.month,
+    route: queryParams.route || undefined,
+    employmentStatus: queryParams.employmentStatus || undefined
+  })
   statistics.value = res.data
   updateCharts()
+}
+
+const fetchRoutes = async () => {
+  const res = await getRoutes()
+  routes.value = res.data
 }
 
 const initCharts = () => {
@@ -327,7 +370,12 @@ const handleImport = async (file: File) => {
 }
 
 const handleExport = async () => {
-  const res = await exportMonthlySummary(queryParams.year, queryParams.month)
+  const res = await exportMonthlySummary({
+    year: queryParams.year,
+    month: queryParams.month,
+    route: queryParams.route || undefined,
+    employmentStatus: queryParams.employmentStatus || undefined
+  })
   const blob = new Blob([res as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -349,6 +397,7 @@ const handleDownloadTemplate = async () => {
 }
 
 onMounted(() => {
+  fetchRoutes()
   fetchData()
   fetchStatistics()
   nextTick(() => {

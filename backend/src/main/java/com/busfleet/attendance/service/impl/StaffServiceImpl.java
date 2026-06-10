@@ -6,6 +6,7 @@ import com.alibaba.excel.read.listener.ReadListener;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.busfleet.attendance.constant.RouteConstants;
+import com.busfleet.attendance.constant.StaffStatusConstants;
 import com.busfleet.attendance.entity.Staff;
 import com.busfleet.attendance.exception.NotFoundException;
 import com.busfleet.attendance.exception.ValidationException;
@@ -35,7 +36,7 @@ public class StaffServiceImpl implements StaffService {
     private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 最大文件大小10MB
 
     @Override
-    public Page<Staff> list(int page, int size, String keyword, List<String> routes) {
+    public Page<Staff> list(int page, int size, String keyword, String employmentStatus, List<String> routes) {
         Page<Staff> staffPage = new Page<>(page, size);
         LambdaQueryWrapper<Staff> wrapper = new LambdaQueryWrapper<>();
         
@@ -46,6 +47,10 @@ public class StaffServiceImpl implements StaffService {
                     .or().like(Staff::getEmployeeId, keyword)
             );
         }
+
+        if (StringUtils.hasText(employmentStatus)) {
+            wrapper.eq(Staff::getEmploymentStatus, employmentStatus);
+        }
         
         if (routes != null && !routes.isEmpty()) {
             wrapper.in(Staff::getAssignedRoute, routes);
@@ -53,6 +58,17 @@ public class StaffServiceImpl implements StaffService {
         
         wrapper.orderByDesc(Staff::getCreatedAt);
         return staffMapper.selectPage(staffPage, wrapper);
+    }
+
+    @Override
+    public List<Staff> listAttendable(String route) {
+        LambdaQueryWrapper<Staff> wrapper = new LambdaQueryWrapper<>();
+        wrapper.in(Staff::getEmploymentStatus, StaffStatusConstants.ATTENDABLE_STATUS);
+        if (StringUtils.hasText(route)) {
+            wrapper.eq(Staff::getAssignedRoute, route);
+        }
+        wrapper.orderByAsc(Staff::getStaffNumber);
+        return staffMapper.selectList(wrapper);
     }
 
     @Override
@@ -67,9 +83,12 @@ public class StaffServiceImpl implements StaffService {
 
     @Override
     public void create(Staff staff) {
+        if (!StringUtils.hasText(staff.getEmploymentStatus())) {
+            staff.setEmploymentStatus(StaffStatusConstants.ACTIVE);
+        }
         validateStaff(staff, null);
         staffMapper.insert(staff);
-        log.info("创建人员成功: {}", staff.getName());
+        log.info("创建人员成功: {}, 状态: {}", staff.getName(), staff.getEmploymentStatus());
     }
 
     @Override
@@ -167,7 +186,7 @@ public class StaffServiceImpl implements StaffService {
 
 
     @Override
-    public void exportExcel(HttpServletResponse response, String keyword, List<String> routes) {
+    public void exportExcel(HttpServletResponse response, String keyword, String employmentStatus, List<String> routes) {
         try {
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setCharacterEncoding("utf-8");
@@ -181,6 +200,9 @@ public class StaffServiceImpl implements StaffService {
                         .or().like(Staff::getStaffNumber, keyword)
                         .or().like(Staff::getEmployeeId, keyword)
                 );
+            }
+            if (StringUtils.hasText(employmentStatus)) {
+                wrapper.eq(Staff::getEmploymentStatus, employmentStatus);
             }
             if (routes != null && !routes.isEmpty()) {
                 wrapper.in(Staff::getAssignedRoute, routes);
@@ -222,6 +244,11 @@ public class StaffServiceImpl implements StaffService {
         }
         if (!StringUtils.hasText(staff.getEmployeeId())) {
             throw new ValidationException("员工号不能为空");
+        }
+
+        if (StringUtils.hasText(staff.getEmploymentStatus())
+                && !StaffStatusConstants.isValidStatus(staff.getEmploymentStatus())) {
+            throw new ValidationException("无效的人员状态: " + staff.getEmploymentStatus());
         }
         
         // 验证所属线路是否有效

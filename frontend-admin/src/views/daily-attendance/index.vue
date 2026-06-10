@@ -127,7 +127,7 @@
           />
         </el-form-item>
         <el-form-item label="线路" prop="route">
-          <el-select v-model="addForm.route" placeholder="选择线路">
+          <el-select v-model="addForm.route" placeholder="选择线路" @change="handleRouteChange">
             <el-option v-for="r in routes" :key="r" :label="r" :value="r" />
           </el-select>
         </el-form-item>
@@ -137,8 +137,20 @@
         <el-form-item label="路牌">
           <el-input v-model="addForm.routeSign" placeholder="请输入路牌编号" />
         </el-form-item>
-        <el-form-item label="职号" prop="staffNumber">
-          <el-input v-model="addForm.staffNumber" placeholder="请输入职号" />
+        <el-form-item label="职号/姓名" prop="staffNumber">
+          <el-select
+            v-model="addForm.staffNumber"
+            placeholder="选择人员"
+            filterable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="staff in attendableStaffList"
+              :key="staff.staffNumber"
+              :label="`${staff.staffNumber} - ${staff.name}`"
+              :value="staff.staffNumber"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="班式">
           <el-select v-model="addForm.shiftType" placeholder="选择班式">
@@ -214,12 +226,14 @@ import {
   type AttendanceUpdate,
   type AttendanceCreate
 } from '@/api/dailyAttendance'
+import { getAttendableStaffList, type Staff } from '@/api/staff'
 import dayjs from 'dayjs'
 
 const userStore = useUserStore()
 const tableData = ref<DailyAttendance[]>([])
 const total = ref(0)
 const routes = ref<string[]>([])
+const attendableStaffList = ref<Staff[]>([])
 const dialogVisible = ref(false)
 const submitLoading = ref(false)
 const currentId = ref<number>()
@@ -281,6 +295,11 @@ const fetchRoutes = async () => {
   routes.value = res.data
 }
 
+const fetchAttendableStaff = async (route?: string) => {
+  const res = await getAttendableStaffList(route || undefined)
+  attendableStaffList.value = res.data
+}
+
 const handleSearch = () => {
   queryParams.page = 1
   fetchData()
@@ -292,7 +311,7 @@ const handleSortChange = ({ prop, order }: { prop: string; order: string }) => {
   fetchData()
 }
 
-const handleAdd = () => {
+const handleAdd = async () => {
   // 检查修改时间限制（非管理员在隔天02:00后不能新增）
   if (!userStore.userInfo?.isAdmin) {
     const today = dayjs()
@@ -316,8 +335,16 @@ const handleAdd = () => {
   addForm.mealTime = 0
   addForm.maintenanceTime = 0
   addForm.otherTime = 0
+
+  // 加载可考勤人员列表
+  await fetchAttendableStaff()
   
   addDialogVisible.value = true
+}
+
+const handleRouteChange = async () => {
+  addForm.staffNumber = ''
+  await fetchAttendableStaff(addForm.route || undefined)
 }
 
 const handleAddSubmit = async () => {
