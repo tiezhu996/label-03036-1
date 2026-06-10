@@ -52,6 +52,20 @@
             style="width: 150px"
             @keyup.enter="handleSearch"
           />
+          <el-select
+            v-model="queryParams.employmentStatus"
+            placeholder="在职状态"
+            clearable
+            style="width: 120px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="(label, value) in EMPLOYMENT_STATUS_MAP"
+              :key="value"
+              :label="label"
+              :value="value"
+            />
+          </el-select>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="handleAggregate">汇总计算</el-button>
         </div>
@@ -122,6 +136,7 @@ import {
   aggregateMonthlySummary,
   type MonthlySummary
 } from '@/api/monthlySummary'
+import { EMPLOYMENT_STATUS_MAP } from '@/api/staff'
 import dayjs from 'dayjs'
 
 const tableData = ref<MonthlySummary[]>([])
@@ -141,7 +156,8 @@ const queryParams = reactive({
   size: 10,
   year: lastMonth.year(),
   month: lastMonth.month() + 1,
-  staffNumber: ''
+  staffNumber: '',
+  employmentStatus: ''
 })
 
 const fetchData = async () => {
@@ -151,7 +167,7 @@ const fetchData = async () => {
 }
 
 const fetchStatistics = async () => {
-  const res = await getStatistics(queryParams.year, queryParams.month)
+  const res = await getStatistics(queryParams.year, queryParams.month, queryParams.employmentStatus)
   statistics.value = res.data
   updateCharts()
 }

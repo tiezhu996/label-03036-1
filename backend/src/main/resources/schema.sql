@@ -61,12 +61,14 @@ CREATE TABLE `staff` (
     `staff_number` VARCHAR(20) NOT NULL COMMENT '职号',
     `employee_id` VARCHAR(20) NOT NULL COMMENT '员工号',
     `assigned_route` VARCHAR(50) DEFAULT NULL COMMENT '所属线路',
+    `employment_status` VARCHAR(20) DEFAULT 'active' COMMENT '在职状态(active/resigned/transferred)',
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_staff_number` (`staff_number`),
     UNIQUE KEY `uk_employee_id` (`employee_id`),
-    KEY `idx_assigned_route` (`assigned_route`)
+    KEY `idx_assigned_route` (`assigned_route`),
+    KEY `idx_employment_status` (`employment_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='人员信息表';
 
 -- ----------------------------

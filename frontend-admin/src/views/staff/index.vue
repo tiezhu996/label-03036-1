@@ -10,6 +10,34 @@
             style="width: 200px"
             @keyup.enter="handleSearch"
           />
+          <el-select
+            v-model="queryParams.assignedRoute"
+            placeholder="所属线路"
+            clearable
+            style="width: 140px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="route in routes"
+              :key="route"
+              :label="route"
+              :value="route"
+            />
+          </el-select>
+          <el-select
+            v-model="queryParams.employmentStatus"
+            placeholder="在职状态"
+            clearable
+            style="width: 120px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="(label, value) in EMPLOYMENT_STATUS_MAP"
+              :key="value"
+              :label="label"
+              :value="value"
+            />
+          </el-select>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button
             v-if="userStore.hasModulePermission('staff_management', 'edit')"
@@ -37,8 +65,18 @@
         <el-table-column prop="staffNumber" label="职号" min-width="120" />
         <el-table-column prop="employeeId" label="员工号" min-width="120" />
         <el-table-column prop="assignedRoute" label="所属线路" min-width="120" />
+        <el-table-column prop="employmentStatus" label="在职状态" min-width="100">
+          <template #default="{ row }">
+            <el-tag
+              :type="getStatusTagType(row.employmentStatus)"
+              size="small"
+            >
+              {{ EMPLOYMENT_STATUS_MAP[row.employmentStatus as EmploymentStatus] || '在职' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="180" :formatter="formatDate" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="userStore.hasModulePermission('staff_management', 'edit')"
@@ -48,6 +86,19 @@
             >
               编辑
             </el-button>
+            <el-dropdown
+              v-if="userStore.hasModulePermission('staff_management', 'edit')"
+              @command="(cmd: string) => handleStatusChange(row, cmd as EmploymentStatus)"
+            >
+              <el-button type="warning" link>改状态</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="active" :disabled="row.employmentStatus === 'active'">在职</el-dropdown-item>
+                  <el-dropdown-item command="resigned" :disabled="row.employmentStatus === 'resigned'">离职</el-dropdown-item>
+                  <el-dropdown-item command="transferred" :disabled="row.employmentStatus === 'transferred'">调线</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button
               v-if="userStore.hasModulePermission('staff_management', 'delete')"
               type="danger"
@@ -94,6 +145,16 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="在职状态" prop="employmentStatus">
+          <el-select v-model="form.employmentStatus" style="width: 100%">
+            <el-option
+              v-for="(label, value) in EMPLOYMENT_STATUS_MAP"
+              :key="value"
+              :label="label"
+              :value="value"
+            />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -113,10 +174,13 @@ import {
   createStaff,
   updateStaff,
   deleteStaff,
+  updateEmploymentStatus,
   importStaff,
   exportStaff,
   downloadStaffTemplate,
-  type Staff
+  type Staff,
+  type EmploymentStatus,
+  EMPLOYMENT_STATUS_MAP
 } from '@/api/staff'
 import { getRoutes } from '@/api/dailyAttendance'
 import dayjs from 'dayjs'
@@ -134,14 +198,17 @@ const currentId = ref<number>()
 const queryParams = reactive({
   page: 1,
   size: 10,
-  keyword: ''
+  keyword: '',
+  assignedRoute: '',
+  employmentStatus: ''
 })
 
 const form = reactive<Staff>({
   name: '',
   staffNumber: '',
   employeeId: '',
-  assignedRoute: ''
+  assignedRoute: '',
+  employmentStatus: 'active'
 })
 
 const rules: FormRules = {
@@ -176,6 +243,7 @@ const resetForm = () => {
   form.staffNumber = ''
   form.employeeId = ''
   form.assignedRoute = ''
+  form.employmentStatus = 'active'
 }
 
 const handleAdd = () => {
@@ -191,6 +259,7 @@ const handleEdit = (row: Staff) => {
   form.staffNumber = row.staffNumber
   form.employeeId = row.employeeId
   form.assignedRoute = row.assignedRoute || ''
+  form.employmentStatus = row.employmentStatus || 'active'
   dialogVisible.value = true
 }
 
@@ -219,6 +288,25 @@ const handleDelete = async (row: Staff) => {
   await deleteStaff(row.id!)
   ElMessage.success('删除成功')
   fetchData()
+}
+
+const handleStatusChange = async (row: Staff, status: EmploymentStatus) => {
+  const statusLabel = EMPLOYMENT_STATUS_MAP[status]
+  await ElMessageBox.confirm(
+    `确定要将 ${row.name} 的状态改为「${statusLabel}」吗？`,
+    '提示',
+    { type: 'warning' }
+  )
+  await updateEmploymentStatus(row.id!, status)
+  ElMessage.success('状态更新成功')
+  fetchData()
+}
+
+const getStatusTagType = (status?: string): 'success' | 'danger' | 'warning' => {
+  if (status === 'active') return 'success'
+  if (status === 'resigned') return 'danger'
+  if (status === 'transferred') return 'warning'
+  return 'success'
 }
 
 const handleImport = async (file: File) => {

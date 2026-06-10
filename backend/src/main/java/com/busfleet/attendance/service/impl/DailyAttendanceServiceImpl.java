@@ -76,6 +76,11 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
             throw new ValidationException("职号不存在: " + dto.getStaffNumber() + "，请先在人员信息中添加该职号");
         }
 
+        // 验证人员是否离职
+        if ("resigned".equals(staff.getEmploymentStatus())) {
+            throw new ValidationException("该人员已离职，无法录入新考勤: " + staff.getName());
+        }
+
         // 创建实体
         DailyAttendance attendance = new DailyAttendance();
         attendance.setAttendanceDate(dto.getAttendanceDate());
@@ -349,6 +354,14 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
                         }
                         if (!StringUtils.hasText(attendance.getStaffNumber())) {
                             result.addError(rowNumber, "职号", "职号不能为空");
+                            return;
+                        }
+                        // 验证人员是否离职
+                        LambdaQueryWrapper<Staff> importStaffWrapper = new LambdaQueryWrapper<>();
+                        importStaffWrapper.eq(Staff::getStaffNumber, attendance.getStaffNumber());
+                        Staff importStaff = staffMapper.selectOne(importStaffWrapper);
+                        if (importStaff != null && "resigned".equals(importStaff.getEmploymentStatus())) {
+                            result.addError(rowNumber, "职号", "该人员已离职，无法录入考勤: " + importStaff.getName());
                             return;
                         }
                         validateTimeFields(attendance, rowNumber, result);

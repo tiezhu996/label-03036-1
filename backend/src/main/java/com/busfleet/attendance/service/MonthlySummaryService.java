@@ -11,9 +11,9 @@ import java.util.Map;
 
 public interface MonthlySummaryService {
 
-    Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber);
+    Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber, String employmentStatus);
 
-    Map<String, Object> getStatistics(Integer year, Integer month);
+    Map<String, Object> getStatistics(Integer year, Integer month, String employmentStatus);
 
     ImportResultVO importExcel(MultipartFile file);
 

@@ -138,7 +138,19 @@
           <el-input v-model="addForm.routeSign" placeholder="请输入路牌编号" />
         </el-form-item>
         <el-form-item label="职号" prop="staffNumber">
-          <el-input v-model="addForm.staffNumber" placeholder="请输入职号" />
+          <el-select
+            v-model="addForm.staffNumber"
+            placeholder="选择人员"
+            filterable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="s in activeStaffList"
+              :key="s.staffNumber"
+              :label="`${s.staffNumber} - ${s.name}`"
+              :value="s.staffNumber"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="班式">
           <el-select v-model="addForm.shiftType" placeholder="选择班式">
@@ -210,16 +222,19 @@ import {
   exportAttendance,
   downloadAttendanceTemplate,
   getRoutes,
+  getActiveStaffList,
   type DailyAttendance,
   type AttendanceUpdate,
   type AttendanceCreate
 } from '@/api/dailyAttendance'
+import type { Staff } from '@/api/staff'
 import dayjs from 'dayjs'
 
 const userStore = useUserStore()
 const tableData = ref<DailyAttendance[]>([])
 const total = ref(0)
 const routes = ref<string[]>([])
+const activeStaffList = ref<Staff[]>([])
 const dialogVisible = ref(false)
 const submitLoading = ref(false)
 const currentId = ref<number>()
@@ -279,6 +294,11 @@ const fetchData = async () => {
 const fetchRoutes = async () => {
   const res = await getRoutes()
   routes.value = res.data
+}
+
+const fetchActiveStaff = async () => {
+  const res = await getActiveStaffList()
+  activeStaffList.value = res.data.records
 }
 
 const handleSearch = () => {
@@ -419,5 +439,6 @@ const handleDownloadTemplate = async () => {
 onMounted(() => {
   fetchData()
   fetchRoutes()
+  fetchActiveStaff()
 })
 </script>

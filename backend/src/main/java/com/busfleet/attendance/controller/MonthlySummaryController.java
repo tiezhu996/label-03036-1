@@ -32,11 +32,12 @@ public class MonthlySummaryController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) String staffNumber,
+            @RequestParam(required = false) String employmentStatus,
             HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "monthly_summary", "view");
         
-        Page<MonthlySummary> result = summaryService.list(page, size, year, month, staffNumber);
+        Page<MonthlySummary> result = summaryService.list(page, size, year, month, staffNumber, employmentStatus);
         return Result.success(PageResult.of(result));
     }
 
@@ -44,11 +45,12 @@ public class MonthlySummaryController {
     public Result<Map<String, Object>> getStatistics(
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) String employmentStatus,
             HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "monthly_summary", "view");
         
-        return Result.success(summaryService.getStatistics(year, month));
+        return Result.success(summaryService.getStatistics(year, month, employmentStatus));
     }
 
     @PostMapping("/import")

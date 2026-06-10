@@ -22,12 +22,13 @@ export function getMonthlySummaryList(params: {
   year?: number
   month?: number
   staffNumber?: string
+  employmentStatus?: string
 }) {
   return request.get('/monthly-summary', { params })
 }
 
-export function getStatistics(year?: number, month?: number) {
-  return request.get('/monthly-summary/statistics', { params: { year, month } })
+export function getStatistics(year?: number, month?: number, employmentStatus?: string) {
+  return request.get('/monthly-summary/statistics', { params: { year, month, employmentStatus } })
 }
 
 export function importMonthlySummary(file: File) {
