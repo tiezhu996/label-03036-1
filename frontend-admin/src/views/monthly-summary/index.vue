@@ -52,6 +52,34 @@
             style="width: 150px"
             @keyup.enter="handleSearch"
           />
+          <el-select
+            v-model="queryParams.assignedRoute"
+            placeholder="所属线路"
+            clearable
+            style="width: 160px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="route in routes"
+              :key="route"
+              :label="route"
+              :value="route"
+            />
+          </el-select>
+          <el-select
+            v-model="queryParams.employmentStatus"
+            placeholder="人员状态（默认排除离职）"
+            clearable
+            style="width: 200px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="status in EMPLOYMENT_STATUS_OPTIONS"
+              :key="status"
+              :label="status"
+              :value="status"
+            />
+          </el-select>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="handleAggregate">汇总计算</el-button>
         </div>
@@ -120,13 +148,18 @@ import {
   exportMonthlySummary,
   downloadMonthlySummaryTemplate,
   aggregateMonthlySummary,
-  type MonthlySummary
+  type MonthlySummary,
+  type MonthlySummaryListParams,
+  type MonthlySummaryStatistics
 } from '@/api/monthlySummary'
+import { EMPLOYMENT_STATUS_OPTIONS } from '@/api/staff'
+import { getRoutes } from '@/api/dailyAttendance'
 import dayjs from 'dayjs'
 
 const tableData = ref<MonthlySummary[]>([])
 const total = ref(0)
-const statistics = ref<any>({})
+const statistics = ref<Partial<MonthlySummaryStatistics>>({})
+const routes = ref<string[]>([])
 // 默认查询上个月（因为测试数据在上个月）
 const lastMonth = dayjs().subtract(1, 'month')
 const queryMonth = ref(lastMonth.format('YYYY-MM'))
@@ -136,12 +169,14 @@ const attendanceChartRef = ref<HTMLElement>()
 let workHoursChart: echarts.ECharts | null = null
 let attendanceChart: echarts.ECharts | null = null
 
-const queryParams = reactive({
+const queryParams = reactive<MonthlySummaryListParams>({
   page: 1,
   size: 10,
   year: lastMonth.year(),
   month: lastMonth.month() + 1,
-  staffNumber: ''
+  staffNumber: '',
+  assignedRoute: '',
+  employmentStatus: ''
 })
 
 const fetchData = async () => {
@@ -151,9 +186,19 @@ const fetchData = async () => {
 }
 
 const fetchStatistics = async () => {
-  const res = await getStatistics(queryParams.year, queryParams.month)
+  const res = await getStatistics(
+    queryParams.year,
+    queryParams.month,
+    queryParams.assignedRoute,
+    queryParams.employmentStatus
+  )
   statistics.value = res.data
   updateCharts()
+}
+
+const fetchRoutes = async () => {
+  const res = await getRoutes()
+  routes.value = res.data
 }
 
 const initCharts = () => {
@@ -327,7 +372,12 @@ const handleImport = async (file: File) => {
 }
 
 const handleExport = async () => {
-  const res = await exportMonthlySummary(queryParams.year, queryParams.month)
+  const res = await exportMonthlySummary(
+    queryParams.year,
+    queryParams.month,
+    queryParams.assignedRoute,
+    queryParams.employmentStatus
+  )
   const blob = new Blob([res as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -349,6 +399,7 @@ const handleDownloadTemplate = async () => {
 }
 
 onMounted(() => {
+  fetchRoutes()
   fetchData()
   fetchStatistics()
   nextTick(() => {

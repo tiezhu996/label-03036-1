@@ -44,7 +44,8 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     private static final BigDecimal EARLY_LEAVE_THRESHOLD = BigDecimal.valueOf(6); // 早退阈值（小时）
 
     @Override
-    public Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber) {
+    public Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber,
+                                     String assignedRoute, String employmentStatus) {
         Page<MonthlySummary> summaryPage = new Page<>(page, size);
         LambdaQueryWrapper<MonthlySummary> wrapper = new LambdaQueryWrapper<>();
 
@@ -58,13 +59,47 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
             wrapper.like(MonthlySummary::getStaffNumber, staffNumber);
         }
 
+        // 通过 staff 表联动过滤：线路 + 在职状态。默认排除离职人员（历史记录仍保留在表中，不删除）
+        List<String> matchedStaffNumbers = filterStaffNumbers(assignedRoute, employmentStatus);
+        if (matchedStaffNumbers != null) {
+            if (matchedStaffNumbers.isEmpty()) {
+                // 没有匹配人员，强制返回空结果
+                wrapper.eq(MonthlySummary::getStaffNumber, "__none__");
+            } else {
+                wrapper.in(MonthlySummary::getStaffNumber, matchedStaffNumbers);
+            }
+        }
+
         wrapper.orderByDesc(MonthlySummary::getYear, MonthlySummary::getMonth);
         Page<MonthlySummary> result = summaryMapper.selectPage(summaryPage, wrapper);
-        
+
         // 关联查询姓名
         fillStaffNames(result.getRecords());
-        
+
         return result;
+    }
+
+    /**
+     * 根据线路 / 在职状态过滤 staff，返回匹配的职号列表。
+     * 返回 null 表示"不附加 staff 维度过滤"。
+     * 返回空列表表示"无匹配"，调用方应当返回空结果。
+     * 默认（employmentStatus 为空时）会排除离职人员。
+     */
+    private List<String> filterStaffNumbers(String assignedRoute, String employmentStatus) {
+        boolean hasRoute = StringUtils.hasText(assignedRoute);
+        boolean hasStatus = StringUtils.hasText(employmentStatus);
+        // 默认就要排除离职：因此 staff 维度过滤始终需要执行
+        LambdaQueryWrapper<Staff> staffWrapper = new LambdaQueryWrapper<>();
+        if (hasRoute) {
+            staffWrapper.eq(Staff::getAssignedRoute, assignedRoute);
+        }
+        if (hasStatus) {
+            staffWrapper.eq(Staff::getEmploymentStatus, employmentStatus);
+        } else {
+            staffWrapper.ne(Staff::getEmploymentStatus, StaffServiceImpl.STATUS_RESIGNED);
+        }
+        return staffMapper.selectList(staffWrapper)
+                .stream().map(Staff::getStaffNumber).collect(Collectors.toList());
     }
     
     private void fillStaffNames(List<MonthlySummary> summaries) {
@@ -95,7 +130,7 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     }
 
     @Override
-    public Map<String, Object> getStatistics(Integer year, Integer month) {
+    public Map<String, Object> getStatistics(Integer year, Integer month, String assignedRoute, String employmentStatus) {
         Map<String, Object> result = new HashMap<>();
 
         LambdaQueryWrapper<MonthlySummary> wrapper = new LambdaQueryWrapper<>();
@@ -104,6 +139,22 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
         }
         if (month != null) {
             wrapper.eq(MonthlySummary::getMonth, month);
+        }
+
+        // 默认排除离职人员（历史月度记录保留），同时支持线路、状态联动过滤
+        List<String> matchedStaffNumbers = filterStaffNumbers(assignedRoute, employmentStatus);
+        if (matchedStaffNumbers != null && matchedStaffNumbers.isEmpty()) {
+            // 无匹配人员，返回零值统计
+            result.put("totalStaff", 0);
+            result.put("totalWorkHours", BigDecimal.ZERO);
+            result.put("totalLate", 0);
+            result.put("totalEarlyLeave", 0);
+            result.put("totalAbsence", 0);
+            result.put("workHoursRanking", new ArrayList<>());
+            return result;
+        }
+        if (matchedStaffNumbers != null) {
+            wrapper.in(MonthlySummary::getStaffNumber, matchedStaffNumbers);
         }
 
         List<MonthlySummary> summaries = summaryMapper.selectList(wrapper);
@@ -213,7 +264,8 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     }
 
     @Override
-    public void exportExcel(HttpServletResponse response, Integer year, Integer month) {
+    public void exportExcel(HttpServletResponse response, Integer year, Integer month,
+                            String assignedRoute, String employmentStatus) {
         try {
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setCharacterEncoding("utf-8");
@@ -227,9 +279,21 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
             if (month != null) {
                 wrapper.eq(MonthlySummary::getMonth, month);
             }
-            List<MonthlySummary> list = summaryMapper.selectList(wrapper);
-            log.info("导出月度汇总: year={}, month={}, 数据条数={}", year, month, list.size());
-            
+
+            // 默认排除离职人员，支持线路 + 状态联动过滤
+            List<String> matchedStaffNumbers = filterStaffNumbers(assignedRoute, employmentStatus);
+            List<MonthlySummary> list;
+            if (matchedStaffNumbers != null && matchedStaffNumbers.isEmpty()) {
+                list = new ArrayList<>();
+            } else {
+                if (matchedStaffNumbers != null) {
+                    wrapper.in(MonthlySummary::getStaffNumber, matchedStaffNumbers);
+                }
+                list = summaryMapper.selectList(wrapper);
+            }
+            log.info("导出月度汇总: year={}, month={}, route={}, status={}, 数据条数={}",
+                    year, month, assignedRoute, employmentStatus, list.size());
+
             // 关联查询姓名
             fillStaffNames(list);
 
@@ -270,8 +334,15 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
                         .between(DailyAttendance::getAttendanceDate, startDate, endDate)
         );
 
-        // 按职号分组汇总
+        // 离职人员职号集合：聚合时排除（历史月度汇总记录不删除，仅新一轮聚合不再纳入）
+        Set<String> resignedStaffNumbers = staffMapper.selectList(
+                new LambdaQueryWrapper<Staff>()
+                        .eq(Staff::getEmploymentStatus, StaffServiceImpl.STATUS_RESIGNED)
+        ).stream().map(Staff::getStaffNumber).collect(Collectors.toSet());
+
+        // 按职号分组汇总（排除离职人员）
         Map<String, List<DailyAttendance>> groupedByStaff = dailyList.stream()
+                .filter(d -> !resignedStaffNumbers.contains(d.getStaffNumber()))
                 .collect(Collectors.groupingBy(DailyAttendance::getStaffNumber));
 
         for (Map.Entry<String, List<DailyAttendance>> entry : groupedByStaff.entrySet()) {

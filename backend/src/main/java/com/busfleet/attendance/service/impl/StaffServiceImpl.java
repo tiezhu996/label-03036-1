@@ -31,26 +31,43 @@ import java.util.List;
 public class StaffServiceImpl implements StaffService {
 
     private final StaffMapper staffMapper;
-    
+
     private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 最大文件大小10MB
 
+    /** 在职状态：在职 */
+    public static final String STATUS_ACTIVE = "在职";
+    /** 在职状态：离职 */
+    public static final String STATUS_RESIGNED = "离职";
+    /** 在职状态：调线 */
+    public static final String STATUS_TRANSFERRED = "调线";
+
+    private static final List<String> VALID_STATUSES = List.of(STATUS_ACTIVE, STATUS_RESIGNED, STATUS_TRANSFERRED);
+
     @Override
-    public Page<Staff> list(int page, int size, String keyword, List<String> routes) {
+    public Page<Staff> list(int page, int size, String keyword, List<String> routes,
+            String assignedRoute, String employmentStatus) {
         Page<Staff> staffPage = new Page<>(page, size);
         LambdaQueryWrapper<Staff> wrapper = new LambdaQueryWrapper<>();
-        
+
         if (StringUtils.hasText(keyword)) {
             wrapper.and(w -> w
                     .like(Staff::getName, keyword)
                     .or().like(Staff::getStaffNumber, keyword)
-                    .or().like(Staff::getEmployeeId, keyword)
-            );
+                    .or().like(Staff::getEmployeeId, keyword));
         }
-        
+
         if (routes != null && !routes.isEmpty()) {
             wrapper.in(Staff::getAssignedRoute, routes);
         }
-        
+
+        if (StringUtils.hasText(assignedRoute)) {
+            wrapper.eq(Staff::getAssignedRoute, assignedRoute);
+        }
+
+        if (StringUtils.hasText(employmentStatus)) {
+            wrapper.eq(Staff::getEmploymentStatus, employmentStatus);
+        }
+
         wrapper.orderByDesc(Staff::getCreatedAt);
         return staffMapper.selectPage(staffPage, wrapper);
     }
@@ -64,10 +81,12 @@ public class StaffServiceImpl implements StaffService {
         return staff;
     }
 
-
     @Override
     public void create(Staff staff) {
         validateStaff(staff, null);
+        if (!StringUtils.hasText(staff.getEmploymentStatus())) {
+            staff.setEmploymentStatus(STATUS_ACTIVE);
+        }
         staffMapper.insert(staff);
         log.info("创建人员成功: {}", staff.getName());
     }
@@ -100,7 +119,7 @@ public class StaffServiceImpl implements StaffService {
         if (file.getSize() > MAX_FILE_SIZE) {
             throw new ValidationException("文件大小不能超过10MB");
         }
-        
+
         ImportResultVO result = new ImportResultVO();
         try {
             List<Staff> staffList = new ArrayList<>();
@@ -124,10 +143,20 @@ public class StaffServiceImpl implements StaffService {
                             return;
                         }
                         // 验证所属线路
-                        if (StringUtils.hasText(staff.getAssignedRoute()) 
+                        if (StringUtils.hasText(staff.getAssignedRoute())
                                 && !RouteConstants.isValidRoute(staff.getAssignedRoute())) {
                             result.addError(rowNumber, "所属线路", "无效的线路: " + staff.getAssignedRoute());
                             return;
+                        }
+                        // 验证在职状态
+                        if (StringUtils.hasText(staff.getEmploymentStatus())
+                                && !VALID_STATUSES.contains(staff.getEmploymentStatus())) {
+                            result.addError(rowNumber, "在职状态",
+                                    "无效的在职状态: " + staff.getEmploymentStatus() + "，仅支持：在职/离职/调线");
+                            return;
+                        }
+                        if (!StringUtils.hasText(staff.getEmploymentStatus())) {
+                            staff.setEmploymentStatus(STATUS_ACTIVE);
                         }
                         staffList.add(staff);
                     } catch (Exception e) {
@@ -144,8 +173,7 @@ public class StaffServiceImpl implements StaffService {
                 try {
                     Staff existing = staffMapper.selectOne(
                             new LambdaQueryWrapper<Staff>()
-                                    .eq(Staff::getStaffNumber, staff.getStaffNumber())
-                    );
+                                    .eq(Staff::getStaffNumber, staff.getStaffNumber()));
                     if (existing != null) {
                         staff.setId(existing.getId());
                         staffMapper.updateById(staff);
@@ -161,13 +189,14 @@ public class StaffServiceImpl implements StaffService {
         } catch (IOException e) {
             throw new ValidationException("文件读取失败: " + e.getMessage());
         }
-        log.info("导入人员完成: 新增{}条, 更新{}条, 失败{}条", result.getInsertCount(), result.getUpdateCount(), result.getFailCount());
+        log.info("导入人员完成: 新增{}条, 更新{}条, 失败{}条", result.getInsertCount(), result.getUpdateCount(),
+                result.getFailCount());
         return result;
     }
 
-
     @Override
-    public void exportExcel(HttpServletResponse response, String keyword, List<String> routes) {
+    public void exportExcel(HttpServletResponse response, String keyword, List<String> routes,
+            String assignedRoute, String employmentStatus) {
         try {
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setCharacterEncoding("utf-8");
@@ -179,11 +208,16 @@ public class StaffServiceImpl implements StaffService {
                 wrapper.and(w -> w
                         .like(Staff::getName, keyword)
                         .or().like(Staff::getStaffNumber, keyword)
-                        .or().like(Staff::getEmployeeId, keyword)
-                );
+                        .or().like(Staff::getEmployeeId, keyword));
             }
             if (routes != null && !routes.isEmpty()) {
                 wrapper.in(Staff::getAssignedRoute, routes);
+            }
+            if (StringUtils.hasText(assignedRoute)) {
+                wrapper.eq(Staff::getAssignedRoute, assignedRoute);
+            }
+            if (StringUtils.hasText(employmentStatus)) {
+                wrapper.eq(Staff::getEmploymentStatus, employmentStatus);
             }
             List<Staff> list = staffMapper.selectList(wrapper);
             log.info("导出人员信息: 数据条数={}", list.size());
@@ -223,11 +257,18 @@ public class StaffServiceImpl implements StaffService {
         if (!StringUtils.hasText(staff.getEmployeeId())) {
             throw new ValidationException("员工号不能为空");
         }
-        
+
         // 验证所属线路是否有效
-        if (StringUtils.hasText(staff.getAssignedRoute()) 
+        if (StringUtils.hasText(staff.getAssignedRoute())
                 && !RouteConstants.isValidRoute(staff.getAssignedRoute())) {
             throw new ValidationException("无效的线路: " + staff.getAssignedRoute());
+        }
+
+        // 验证在职状态是否有效
+        if (StringUtils.hasText(staff.getEmploymentStatus())
+                && !VALID_STATUSES.contains(staff.getEmploymentStatus())) {
+            throw new ValidationException("无效的在职状态: " + staff.getEmploymentStatus()
+                    + "，仅支持：在职/离职/调线");
         }
 
         LambdaQueryWrapper<Staff> wrapper = new LambdaQueryWrapper<>();

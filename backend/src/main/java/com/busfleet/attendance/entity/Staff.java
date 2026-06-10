@@ -26,6 +26,12 @@ public class Staff {
     @ExcelProperty("所属线路")
     private String assignedRoute;
 
+    /**
+     * 在职状态：在职 / 离职 / 调线
+     */
+    @ExcelProperty("在职状态")
+    private String employmentStatus;
+
     @TableField(fill = FieldFill.INSERT)
     @ExcelIgnore
     private LocalDateTime createdAt;
