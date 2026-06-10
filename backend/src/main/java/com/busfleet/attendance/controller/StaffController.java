@@ -31,6 +31,8 @@ public class StaffController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String assignedRoute,
+            @RequestParam(required = false) String employmentStatus,
             HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "staff_management", "view");
@@ -38,7 +40,7 @@ public class StaffController {
         List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
                 null : permissionService.getRoutePermissions(currentUser.getId());
         
-        Page<Staff> result = staffService.list(page, size, keyword, routes);
+        Page<Staff> result = staffService.list(page, size, keyword, routes, assignedRoute, employmentStatus);
         return Result.success(PageResult.of(result));
     }
 
@@ -67,6 +69,23 @@ public class StaffController {
         
         staffService.update(id, staff);
         return Result.success();
+    }
+
+    @PutMapping("/{id}/employment-status")
+    public Result<Void> updateEmploymentStatus(
+            @PathVariable Long id,
+            @RequestParam String employmentStatus,
+            HttpServletRequest request) {
+        Account currentUser = SessionUtil.getCurrentUser(request);
+        permissionService.checkModulePermission(currentUser, "staff_management", "edit");
+        
+        staffService.updateEmploymentStatus(id, employmentStatus);
+        return Result.success();
+    }
+
+    @GetMapping("/employment-statuses")
+    public Result<List<String>> getEmploymentStatuses() {
+        return Result.success(java.util.Arrays.asList("active", "resigned", "transferred"));
     }
 
     @DeleteMapping("/{id}")

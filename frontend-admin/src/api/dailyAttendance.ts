@@ -91,3 +91,11 @@ export function downloadAttendanceTemplate() {
 export function getRoutes() {
   return request.get('/daily-attendance/routes')
 }
+
+export function getActiveStaffList() {
+  return request.get('/staff', { params: { page: 1, size: 9999, employmentStatus: 'active,transferred' } })
+}
+
+export function getTransferredStaffList() {
+  return request.get('/staff', { params: { page: 1, size: 9999, employmentStatus: 'transferred' } })
+}

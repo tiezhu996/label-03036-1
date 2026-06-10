@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 @Slf4j
@@ -35,7 +36,7 @@ public class StaffServiceImpl implements StaffService {
     private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 最大文件大小10MB
 
     @Override
-    public Page<Staff> list(int page, int size, String keyword, List<String> routes) {
+    public Page<Staff> list(int page, int size, String keyword, List<String> routes, String assignedRoute, String employmentStatus) {
         Page<Staff> staffPage = new Page<>(page, size);
         LambdaQueryWrapper<Staff> wrapper = new LambdaQueryWrapper<>();
         
@@ -49,6 +50,19 @@ public class StaffServiceImpl implements StaffService {
         
         if (routes != null && !routes.isEmpty()) {
             wrapper.in(Staff::getAssignedRoute, routes);
+        }
+
+        if (StringUtils.hasText(assignedRoute)) {
+            wrapper.eq(Staff::getAssignedRoute, assignedRoute);
+        }
+
+        if (StringUtils.hasText(employmentStatus)) {
+            List<String> statusList = Arrays.asList(employmentStatus.split(","));
+            if (statusList.size() == 1) {
+                wrapper.eq(Staff::getEmploymentStatus, statusList.get(0));
+            } else {
+                wrapper.in(Staff::getEmploymentStatus, statusList);
+            }
         }
         
         wrapper.orderByDesc(Staff::getCreatedAt);
@@ -68,6 +82,9 @@ public class StaffServiceImpl implements StaffService {
     @Override
     public void create(Staff staff) {
         validateStaff(staff, null);
+        if (!StringUtils.hasText(staff.getEmploymentStatus())) {
+            staff.setEmploymentStatus("active");
+        }
         staffMapper.insert(staff);
         log.info("创建人员成功: {}", staff.getName());
     }
@@ -82,6 +99,20 @@ public class StaffServiceImpl implements StaffService {
         staff.setId(id);
         staffMapper.updateById(staff);
         log.info("更新人员成功: {}", staff.getName());
+    }
+
+    @Override
+    public void updateEmploymentStatus(Long id, String employmentStatus) {
+        Staff existing = staffMapper.selectById(id);
+        if (existing == null) {
+            throw new NotFoundException("人员不存在");
+        }
+        if (!"active".equals(employmentStatus) && !"resigned".equals(employmentStatus) && !"transferred".equals(employmentStatus)) {
+            throw new ValidationException("无效的在职状态: " + employmentStatus);
+        }
+        existing.setEmploymentStatus(employmentStatus);
+        staffMapper.updateById(existing);
+        log.info("更新人员在职状态: id={}, status={}", id, employmentStatus);
     }
 
     @Override

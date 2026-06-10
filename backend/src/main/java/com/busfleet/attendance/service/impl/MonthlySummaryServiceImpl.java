@@ -44,7 +44,7 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     private static final BigDecimal EARLY_LEAVE_THRESHOLD = BigDecimal.valueOf(6); // 早退阈值（小时）
 
     @Override
-    public Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber) {
+    public Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber, String employmentStatus) {
         Page<MonthlySummary> summaryPage = new Page<>(page, size);
         LambdaQueryWrapper<MonthlySummary> wrapper = new LambdaQueryWrapper<>();
 
@@ -58,10 +58,34 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
             wrapper.like(MonthlySummary::getStaffNumber, staffNumber);
         }
 
+        if (StringUtils.hasText(employmentStatus)) {
+            List<Staff> staffList = staffMapper.selectList(
+                    new LambdaQueryWrapper<Staff>()
+                            .eq(Staff::getEmploymentStatus, employmentStatus)
+            );
+            List<String> staffNumbers = staffList.stream()
+                    .map(Staff::getStaffNumber)
+                    .collect(Collectors.toList());
+            if (staffNumbers.isEmpty()) {
+                return new Page<>(page, size);
+            }
+            wrapper.in(MonthlySummary::getStaffNumber, staffNumbers);
+        } else {
+            List<Staff> resignedList = staffMapper.selectList(
+                    new LambdaQueryWrapper<Staff>()
+                            .eq(Staff::getEmploymentStatus, "resigned")
+            );
+            List<String> resignedNumbers = resignedList.stream()
+                    .map(Staff::getStaffNumber)
+                    .collect(Collectors.toList());
+            if (!resignedNumbers.isEmpty()) {
+                wrapper.notIn(MonthlySummary::getStaffNumber, resignedNumbers);
+            }
+        }
+
         wrapper.orderByDesc(MonthlySummary::getYear, MonthlySummary::getMonth);
         Page<MonthlySummary> result = summaryMapper.selectPage(summaryPage, wrapper);
         
-        // 关联查询姓名
         fillStaffNames(result.getRecords());
         
         return result;
@@ -95,7 +119,7 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     }
 
     @Override
-    public Map<String, Object> getStatistics(Integer year, Integer month) {
+    public Map<String, Object> getStatistics(Integer year, Integer month, String employmentStatus) {
         Map<String, Object> result = new HashMap<>();
 
         LambdaQueryWrapper<MonthlySummary> wrapper = new LambdaQueryWrapper<>();
@@ -104,6 +128,37 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
         }
         if (month != null) {
             wrapper.eq(MonthlySummary::getMonth, month);
+        }
+
+        if (StringUtils.hasText(employmentStatus)) {
+            List<Staff> staffList = staffMapper.selectList(
+                    new LambdaQueryWrapper<Staff>()
+                            .eq(Staff::getEmploymentStatus, employmentStatus)
+            );
+            List<String> staffNumbers = staffList.stream()
+                    .map(Staff::getStaffNumber)
+                    .collect(Collectors.toList());
+            if (staffNumbers.isEmpty()) {
+                result.put("totalStaff", 0);
+                result.put("totalWorkHours", BigDecimal.ZERO);
+                result.put("totalLate", 0);
+                result.put("totalEarlyLeave", 0);
+                result.put("totalAbsence", 0);
+                result.put("workHoursRanking", Collections.emptyList());
+                return result;
+            }
+            wrapper.in(MonthlySummary::getStaffNumber, staffNumbers);
+        } else {
+            List<Staff> resignedList = staffMapper.selectList(
+                    new LambdaQueryWrapper<Staff>()
+                            .eq(Staff::getEmploymentStatus, "resigned")
+            );
+            List<String> resignedNumbers = resignedList.stream()
+                    .map(Staff::getStaffNumber)
+                    .collect(Collectors.toList());
+            if (!resignedNumbers.isEmpty()) {
+                wrapper.notIn(MonthlySummary::getStaffNumber, resignedNumbers);
+            }
         }
 
         List<MonthlySummary> summaries = summaryMapper.selectList(wrapper);
@@ -260,7 +315,6 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
 
     @Override
     public void aggregateFromDaily(Integer year, Integer month) {
-        // 获取指定月份的所有日考勤数据
         LocalDate startDate = LocalDate.of(year, month, 1);
         LocalDate endDate = startDate.plusMonths(1).minusDays(1);
         int daysInMonth = endDate.getDayOfMonth();
@@ -270,8 +324,18 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
                         .between(DailyAttendance::getAttendanceDate, startDate, endDate)
         );
 
-        // 按职号分组汇总
+        // 获取所有离职人员的职号集合
+        List<Staff> resignedStaffList = staffMapper.selectList(
+                new LambdaQueryWrapper<Staff>()
+                        .eq(Staff::getEmploymentStatus, "resigned")
+        );
+        Set<String> resignedStaffNumbers = resignedStaffList.stream()
+                .map(Staff::getStaffNumber)
+                .collect(Collectors.toSet());
+
+        // 按职号分组汇总，跳过离职人员
         Map<String, List<DailyAttendance>> groupedByStaff = dailyList.stream()
+                .filter(a -> !resignedStaffNumbers.contains(a.getStaffNumber()))
                 .collect(Collectors.groupingBy(DailyAttendance::getStaffNumber));
 
         for (Map.Entry<String, List<DailyAttendance>> entry : groupedByStaff.entrySet()) {

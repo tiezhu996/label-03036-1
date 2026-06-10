@@ -10,13 +10,15 @@ import java.util.List;
 
 public interface StaffService {
 
-    Page<Staff> list(int page, int size, String keyword, List<String> routes);
+    Page<Staff> list(int page, int size, String keyword, List<String> routes, String assignedRoute, String employmentStatus);
 
     Staff getById(Long id);
 
     void create(Staff staff);
 
     void update(Long id, Staff staff);
+
+    void updateEmploymentStatus(Long id, String employmentStatus);
 
     void delete(Long id);
 
