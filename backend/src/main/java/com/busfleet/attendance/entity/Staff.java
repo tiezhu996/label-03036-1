@@ -10,6 +10,10 @@ import java.time.LocalDateTime;
 @TableName("staff")
 public class Staff {
 
+    public static final String STATUS_ACTIVE = "active";
+    public static final String STATUS_RESIGNED = "resigned";
+    public static final String STATUS_TRANSFERRED = "transferred";
+
     @TableId(type = IdType.AUTO)
     @ExcelIgnore
     private Long id;
@@ -25,6 +29,9 @@ public class Staff {
 
     @ExcelProperty("所属线路")
     private String assignedRoute;
+
+    @ExcelProperty("状态")
+    private String status;
 
     @TableField(fill = FieldFill.INSERT)
     @ExcelIgnore

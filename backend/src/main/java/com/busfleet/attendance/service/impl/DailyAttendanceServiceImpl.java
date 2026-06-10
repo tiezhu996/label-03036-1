@@ -76,6 +76,11 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
             throw new ValidationException("职号不存在: " + dto.getStaffNumber() + "，请先在人员信息中添加该职号");
         }
 
+        // 验证人员状态：离职人员不能新增考勤
+        if (Staff.STATUS_RESIGNED.equals(staff.getStatus())) {
+            throw new ValidationException("该人员已离职，不能新增考勤: " + staff.getName() + "(" + dto.getStaffNumber() + ")");
+        }
+
         // 创建实体
         DailyAttendance attendance = new DailyAttendance();
         attendance.setAttendanceDate(dto.getAttendanceDate());
@@ -363,8 +368,33 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
                 }
             }).sheet().doRead();
 
+            // 预加载所有涉及到的人员信息，用于校验状态
+            List<String> importStaffNumbers = attendanceList.stream()
+                    .map(DailyAttendance::getStaffNumber)
+                    .distinct()
+                    .collect(Collectors.toList());
+            Map<String, Staff> staffMap = new java.util.HashMap<>();
+            if (!importStaffNumbers.isEmpty()) {
+                List<Staff> staffList = staffMapper.selectList(
+                        new LambdaQueryWrapper<Staff>().in(Staff::getStaffNumber, importStaffNumbers));
+                staffMap = staffList.stream()
+                        .collect(Collectors.toMap(Staff::getStaffNumber, s -> s, (a, b) -> a));
+            }
+
             for (DailyAttendance attendance : attendanceList) {
                 try {
+                    // 校验人员是否存在
+                    Staff staff = staffMap.get(attendance.getStaffNumber());
+                    if (staff == null) {
+                        result.addError(0, "职号", "职号不存在: " + attendance.getStaffNumber());
+                        continue;
+                    }
+                    // 校验人员状态：离职人员禁止导入
+                    if (Staff.STATUS_RESIGNED.equals(staff.getStatus())) {
+                        result.addError(0, "职号", "该人员已离职，不能导入考勤: " + staff.getName() + "(" + attendance.getStaffNumber() + ")");
+                        continue;
+                    }
+
                     if (attendance.getShiftType() == null) {
                         attendance.setShiftType("普通");
                     }

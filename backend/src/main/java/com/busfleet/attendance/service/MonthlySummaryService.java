@@ -11,13 +11,14 @@ import java.util.Map;
 
 public interface MonthlySummaryService {
 
-    Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber);
+    Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber,
+                              String route, Boolean excludeResigned);
 
-    Map<String, Object> getStatistics(Integer year, Integer month);
+    Map<String, Object> getStatistics(Integer year, Integer month, String route);
 
     ImportResultVO importExcel(MultipartFile file);
 
-    void exportExcel(HttpServletResponse response, Integer year, Integer month);
+    void exportExcel(HttpServletResponse response, Integer year, Integer month, String route);
 
     void downloadTemplate(HttpServletResponse response);
 

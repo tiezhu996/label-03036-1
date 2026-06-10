@@ -127,7 +127,7 @@
           />
         </el-form-item>
         <el-form-item label="线路" prop="route">
-          <el-select v-model="addForm.route" placeholder="选择线路">
+          <el-select v-model="addForm.route" placeholder="选择线路" @change="handleRouteChange">
             <el-option v-for="r in routes" :key="r" :label="r" :value="r" />
           </el-select>
         </el-form-item>
@@ -138,7 +138,19 @@
           <el-input v-model="addForm.routeSign" placeholder="请输入路牌编号" />
         </el-form-item>
         <el-form-item label="职号" prop="staffNumber">
-          <el-input v-model="addForm.staffNumber" placeholder="请输入职号" />
+          <el-select
+            v-model="addForm.staffNumber"
+            placeholder="选择人员（离职人员不可选）"
+            filterable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="staff in filteredAvailableStaff"
+              :key="staff.staffNumber"
+              :label="`${staff.staffNumber} - ${staff.name}${staff.assignedRoute ? ' (' + staff.assignedRoute + ')' : ''}`"
+              :value="staff.staffNumber"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="班式">
           <el-select v-model="addForm.shiftType" placeholder="选择班式">
@@ -199,7 +211,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import {
@@ -214,12 +226,14 @@ import {
   type AttendanceUpdate,
   type AttendanceCreate
 } from '@/api/dailyAttendance'
+import { getAvailableStaff, type Staff } from '@/api/staff'
 import dayjs from 'dayjs'
 
 const userStore = useUserStore()
 const tableData = ref<DailyAttendance[]>([])
 const total = ref(0)
 const routes = ref<string[]>([])
+const availableStaff = ref<Staff[]>([])
 const dialogVisible = ref(false)
 const submitLoading = ref(false)
 const currentId = ref<number>()
@@ -266,9 +280,16 @@ const addForm = reactive<AttendanceCreate>({
 const addRules: FormRules = {
   attendanceDate: [{ required: true, message: '请选择考勤日期', trigger: 'change' }],
   route: [{ required: true, message: '请选择线路', trigger: 'change' }],
-  staffNumber: [{ required: true, message: '请输入职号', trigger: 'blur' }],
+  staffNumber: [{ required: true, message: '请选择人员', trigger: 'change' }],
   reportTime: [{ required: true, message: '请选择报到时间', trigger: 'change' }]
 }
+
+const filteredAvailableStaff = computed(() => {
+  if (!addForm.route) {
+    return availableStaff.value
+  }
+  return availableStaff.value.filter(s => !s.assignedRoute || s.assignedRoute === addForm.route)
+})
 
 const fetchData = async () => {
   const res = await getAttendanceList(queryParams)
@@ -279,6 +300,11 @@ const fetchData = async () => {
 const fetchRoutes = async () => {
   const res = await getRoutes()
   routes.value = res.data
+}
+
+const fetchAvailableStaff = async () => {
+  const res = await getAvailableStaff()
+  availableStaff.value = res.data
 }
 
 const handleSearch = () => {
@@ -292,12 +318,15 @@ const handleSortChange = ({ prop, order }: { prop: string; order: string }) => {
   fetchData()
 }
 
+const handleRouteChange = () => {
+  addForm.staffNumber = ''
+}
+
 const handleAdd = () => {
   // 检查修改时间限制（非管理员在隔天02:00后不能新增）
   if (!userStore.userInfo?.isAdmin) {
     const today = dayjs()
     const deadline = today.subtract(1, 'day').hour(2).minute(0).second(0)
-    // 如果当前时间已经超过昨天02:00，则只能新增今天的考勤
     addForm.attendanceDate = today.format('YYYY-MM-DD')
   } else {
     addForm.attendanceDate = dayjs().format('YYYY-MM-DD')
@@ -419,5 +448,6 @@ const handleDownloadTemplate = async () => {
 onMounted(() => {
   fetchData()
   fetchRoutes()
+  fetchAvailableStaff()
 })
 </script>
