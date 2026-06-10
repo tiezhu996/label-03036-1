@@ -6,18 +6,45 @@ import com.busfleet.attendance.vo.ImportResultVO;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
 import java.util.Map;
 
 public interface MonthlySummaryService {
 
-    Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber);
+    /**
+     * 月度汇总分页查询。
+     *
+     * @param page             当前页码（从 1 起）
+     * @param size             每页大小
+     * @param year             年份（可选）
+     * @param month            月份（可选）
+     * @param staffNumber      职号模糊匹配（可选）
+     * @param assignedRoute    所属线路过滤（可选）
+     * @param employmentStatus 在职状态过滤（可选）；为空时默认排除"离职"
+     * @return MyBatis-Plus 分页对象
+     */
+    Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber,
+                              String assignedRoute, String employmentStatus);
 
-    Map<String, Object> getStatistics(Integer year, Integer month);
+    /**
+     * 月度汇总统计指标。
+     *
+     * @param year             年份（可选）
+     * @param month            月份（可选）
+     * @param assignedRoute    所属线路过滤（可选）
+     * @param employmentStatus 在职状态过滤（可选）；为空时默认排除"离职"
+     */
+    Map<String, Object> getStatistics(Integer year, Integer month, String assignedRoute, String employmentStatus);
 
     ImportResultVO importExcel(MultipartFile file);
 
-    void exportExcel(HttpServletResponse response, Integer year, Integer month);
+    /**
+     * 导出月度汇总。
+     *
+     * @param assignedRoute    所属线路过滤（可选）
+     * @param employmentStatus 在职状态过滤（可选）；为空时默认排除"离职"
+     */
+    void exportExcel(HttpServletResponse response, Integer year, Integer month,
+                     String assignedRoute, String employmentStatus);
 
     void downloadTemplate(HttpServletResponse response);
 

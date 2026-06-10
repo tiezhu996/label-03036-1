@@ -61,6 +61,7 @@ CREATE TABLE `staff` (
     `staff_number` VARCHAR(20) NOT NULL COMMENT '职号',
     `employee_id` VARCHAR(20) NOT NULL COMMENT '员工号',
     `assigned_route` VARCHAR(50) DEFAULT NULL COMMENT '所属线路',
+    `employment_status` VARCHAR(10) NOT NULL DEFAULT '在职' COMMENT '在职状态: 在职/离职/调线',
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),

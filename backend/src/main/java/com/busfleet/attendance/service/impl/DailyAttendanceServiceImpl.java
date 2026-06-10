@@ -76,6 +76,12 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
             throw new ValidationException("职号不存在: " + dto.getStaffNumber() + "，请先在人员信息中添加该职号");
         }
 
+        // 离职人员不允许录入新的考勤记录
+        if (StaffServiceImpl.STATUS_RESIGNED.equals(staff.getEmploymentStatus())) {
+            throw new ValidationException(
+                    "职号 " + dto.getStaffNumber() + "（" + staff.getName() + "）已离职，不可录入新的考勤");
+        }
+
         // 创建实体
         DailyAttendance attendance = new DailyAttendance();
         attendance.setAttendanceDate(dto.getAttendanceDate());
@@ -324,6 +330,12 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
         ImportResultVO result = new ImportResultVO();
         try {
             List<DailyAttendance> attendanceList = new ArrayList<>();
+            // 提前加载离职人员职号集合，导入时跳过
+            java.util.Set<String> resignedStaffNumbers = staffMapper.selectList(
+                    new LambdaQueryWrapper<Staff>()
+                            .eq(Staff::getEmploymentStatus, StaffServiceImpl.STATUS_RESIGNED)
+            ).stream().map(Staff::getStaffNumber).collect(Collectors.toSet());
+
             EasyExcel.read(file.getInputStream(), DailyAttendance.class, new ReadListener<DailyAttendance>() {
                 private int rowNumber = 1;
 
@@ -349,6 +361,11 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
                         }
                         if (!StringUtils.hasText(attendance.getStaffNumber())) {
                             result.addError(rowNumber, "职号", "职号不能为空");
+                            return;
+                        }
+                        if (resignedStaffNumbers.contains(attendance.getStaffNumber())) {
+                            result.addError(rowNumber, "职号",
+                                    "职号 " + attendance.getStaffNumber() + " 已离职，不可导入考勤");
                             return;
                         }
                         validateTimeFields(attendance, rowNumber, result);

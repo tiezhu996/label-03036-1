@@ -31,6 +31,8 @@ public class StaffController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String assignedRoute,
+            @RequestParam(required = false) String employmentStatus,
             HttpServletRequest request) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "staff_management", "view");
@@ -38,7 +40,7 @@ public class StaffController {
         List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
                 null : permissionService.getRoutePermissions(currentUser.getId());
         
-        Page<Staff> result = staffService.list(page, size, keyword, routes);
+        Page<Staff> result = staffService.list(page, size, keyword, routes, assignedRoute, employmentStatus);
         return Result.success(PageResult.of(result));
     }
 
@@ -89,6 +91,8 @@ public class StaffController {
 
     @GetMapping("/export")
     public void exportExcel(@RequestParam(required = false) String keyword,
+                            @RequestParam(required = false) String assignedRoute,
+                            @RequestParam(required = false) String employmentStatus,
                             HttpServletRequest request, HttpServletResponse response) {
         Account currentUser = SessionUtil.getCurrentUser(request);
         permissionService.checkModulePermission(currentUser, "staff_management", "view");
@@ -96,7 +100,7 @@ public class StaffController {
         List<String> routes = Boolean.TRUE.equals(currentUser.getIsAdmin()) ? 
                 null : permissionService.getRoutePermissions(currentUser.getId());
         
-        staffService.exportExcel(response, keyword, routes);
+        staffService.exportExcel(response, keyword, routes, assignedRoute, employmentStatus);
     }
 
     @GetMapping("/template")

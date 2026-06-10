@@ -10,6 +10,34 @@
             style="width: 200px"
             @keyup.enter="handleSearch"
           />
+          <el-select
+            v-model="queryParams.assignedRoute"
+            placeholder="所属线路"
+            clearable
+            style="width: 160px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="route in routes"
+              :key="route"
+              :label="route"
+              :value="route"
+            />
+          </el-select>
+          <el-select
+            v-model="queryParams.employmentStatus"
+            placeholder="在职状态"
+            clearable
+            style="width: 140px"
+            @change="handleSearch"
+          >
+            <el-option
+              v-for="status in EMPLOYMENT_STATUS_OPTIONS"
+              :key="status"
+              :label="status"
+              :value="status"
+            />
+          </el-select>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button
             v-if="userStore.hasModulePermission('staff_management', 'edit')"
@@ -37,6 +65,13 @@
         <el-table-column prop="staffNumber" label="职号" min-width="120" />
         <el-table-column prop="employeeId" label="员工号" min-width="120" />
         <el-table-column prop="assignedRoute" label="所属线路" min-width="120" />
+        <el-table-column prop="employmentStatus" label="在职状态" min-width="100">
+          <template #default="{ row }">
+            <el-tag :type="getStatusTagType(row.employmentStatus)" size="small">
+              {{ row.employmentStatus || '在职' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="180" :formatter="formatDate" />
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
@@ -94,6 +129,16 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="在职状态" prop="employmentStatus">
+          <el-select v-model="form.employmentStatus" style="width: 100%">
+            <el-option
+              v-for="status in EMPLOYMENT_STATUS_OPTIONS"
+              :key="status"
+              :label="status"
+              :value="status"
+            />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -116,7 +161,9 @@ import {
   importStaff,
   exportStaff,
   downloadStaffTemplate,
-  type Staff
+  EMPLOYMENT_STATUS_OPTIONS,
+  type Staff,
+  type EmploymentStatus
 } from '@/api/staff'
 import { getRoutes } from '@/api/dailyAttendance'
 import dayjs from 'dayjs'
@@ -131,17 +178,26 @@ const submitLoading = ref(false)
 const formRef = ref<FormInstance>()
 const currentId = ref<number>()
 
-const queryParams = reactive({
+const queryParams = reactive<{
+  page: number
+  size: number
+  keyword: string
+  assignedRoute: string
+  employmentStatus: EmploymentStatus | ''
+}>({
   page: 1,
   size: 10,
-  keyword: ''
+  keyword: '',
+  assignedRoute: '',
+  employmentStatus: ''
 })
 
 const form = reactive<Staff>({
   name: '',
   staffNumber: '',
   employeeId: '',
-  assignedRoute: ''
+  assignedRoute: '',
+  employmentStatus: '在职'
 })
 
 const rules: FormRules = {
@@ -153,6 +209,12 @@ const rules: FormRules = {
 const formatDate = (_row: any, _column: any, cellValue: string) => {
   if (!cellValue) return ''
   return dayjs(cellValue).format('YYYY-MM-DD HH:mm:ss')
+}
+
+const getStatusTagType = (status?: EmploymentStatus): 'success' | 'info' | 'warning' => {
+  if (status === '离职') return 'info'
+  if (status === '调线') return 'warning'
+  return 'success'
 }
 
 const fetchData = async () => {
@@ -176,6 +238,7 @@ const resetForm = () => {
   form.staffNumber = ''
   form.employeeId = ''
   form.assignedRoute = ''
+  form.employmentStatus = '在职'
 }
 
 const handleAdd = () => {
@@ -191,6 +254,7 @@ const handleEdit = (row: Staff) => {
   form.staffNumber = row.staffNumber
   form.employeeId = row.employeeId
   form.assignedRoute = row.assignedRoute || ''
+  form.employmentStatus = row.employmentStatus || '在职'
   dialogVisible.value = true
 }
 
@@ -234,7 +298,11 @@ const handleImport = async (file: File) => {
 }
 
 const handleExport = async () => {
-  const res = await exportStaff(queryParams.keyword)
+  const res = await exportStaff(
+    queryParams.keyword,
+    queryParams.assignedRoute,
+    queryParams.employmentStatus
+  )
   const blob = new Blob([res as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
