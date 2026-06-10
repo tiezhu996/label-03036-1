@@ -6,6 +6,7 @@ import com.alibaba.excel.read.listener.ReadListener;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.busfleet.attendance.constant.RouteConstants;
+import com.busfleet.attendance.constant.StaffStatusConstants;
 import com.busfleet.attendance.dto.AttendanceCreateDTO;
 import com.busfleet.attendance.dto.AttendanceUpdateDTO;
 import com.busfleet.attendance.entity.DailyAttendance;
@@ -74,6 +75,10 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
         Staff staff = staffMapper.selectOne(staffWrapper);
         if (staff == null) {
             throw new ValidationException("职号不存在: " + dto.getStaffNumber() + "，请先在人员信息中添加该职号");
+        }
+
+        if (!StaffStatusConstants.isAttendable(staff.getEmploymentStatus())) {
+            throw new ValidationException("该人员已离职，无法录入考勤: " + dto.getStaffNumber());
         }
 
         // 创建实体
@@ -349,6 +354,18 @@ public class DailyAttendanceServiceImpl implements DailyAttendanceService {
                         }
                         if (!StringUtils.hasText(attendance.getStaffNumber())) {
                             result.addError(rowNumber, "职号", "职号不能为空");
+                            return;
+                        }
+                        Staff staff = staffMapper.selectOne(
+                                new LambdaQueryWrapper<Staff>()
+                                        .eq(Staff::getStaffNumber, attendance.getStaffNumber())
+                        );
+                        if (staff == null) {
+                            result.addError(rowNumber, "职号", "职号不存在，请先在人员信息中添加");
+                            return;
+                        }
+                        if (!StaffStatusConstants.isAttendable(staff.getEmploymentStatus())) {
+                            result.addError(rowNumber, "职号", "该人员已离职，无法录入考勤");
                             return;
                         }
                         validateTimeFields(attendance, rowNumber, result);

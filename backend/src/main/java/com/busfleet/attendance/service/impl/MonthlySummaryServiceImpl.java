@@ -5,6 +5,7 @@ import com.alibaba.excel.context.AnalysisContext;
 import com.alibaba.excel.read.listener.ReadListener;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.busfleet.attendance.constant.StaffStatusConstants;
 import com.busfleet.attendance.entity.DailyAttendance;
 import com.busfleet.attendance.entity.MonthlySummary;
 import com.busfleet.attendance.entity.Staff;
@@ -44,7 +45,9 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     private static final BigDecimal EARLY_LEAVE_THRESHOLD = BigDecimal.valueOf(6); // 早退阈值（小时）
 
     @Override
-    public Page<MonthlySummary> list(int page, int size, Integer year, Integer month, String staffNumber) {
+    public Page<MonthlySummary> list(int page, int size, Integer year, Integer month,
+                                      String staffNumber, String route, String employmentStatus,
+                                      List<String> allowedRoutes) {
         Page<MonthlySummary> summaryPage = new Page<>(page, size);
         LambdaQueryWrapper<MonthlySummary> wrapper = new LambdaQueryWrapper<>();
 
@@ -56,6 +59,16 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
         }
         if (StringUtils.hasText(staffNumber)) {
             wrapper.like(MonthlySummary::getStaffNumber, staffNumber);
+        }
+
+        // 根据线路和人员状态过滤职号
+        Set<String> filteredStaffNumbers = getFilteredStaffNumbers(route, employmentStatus, allowedRoutes);
+        if (filteredStaffNumbers != null && filteredStaffNumbers.isEmpty()) {
+            // 没有符合条件的人员，直接返回空
+            return summaryPage;
+        }
+        if (filteredStaffNumbers != null) {
+            wrapper.in(MonthlySummary::getStaffNumber, filteredStaffNumbers);
         }
 
         wrapper.orderByDesc(MonthlySummary::getYear, MonthlySummary::getMonth);
@@ -86,6 +99,37 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
         summaries.forEach(s -> s.setStaffName(staffNameMap.get(s.getStaffNumber())));
     }
 
+    private Set<String> getFilteredStaffNumbers(String route, String employmentStatus,
+                                                 List<String> allowedRoutes) {
+        LambdaQueryWrapper<Staff> wrapper = new LambdaQueryWrapper<>();
+
+        // 人员状态过滤：默认排除离职，传了就按传的来
+        if (StringUtils.hasText(employmentStatus)) {
+            wrapper.eq(Staff::getEmploymentStatus, employmentStatus);
+        } else {
+            wrapper.in(Staff::getEmploymentStatus, StaffStatusConstants.ATTENDABLE_STATUS);
+        }
+
+        // 线路过滤
+        if (StringUtils.hasText(route)) {
+            wrapper.eq(Staff::getAssignedRoute, route);
+        }
+
+        // 权限线路过滤
+        if (allowedRoutes != null && !allowedRoutes.isEmpty()) {
+            wrapper.in(Staff::getAssignedRoute, allowedRoutes);
+        }
+
+        List<Staff> staffList = staffMapper.selectList(wrapper);
+        if (staffList.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        return staffList.stream()
+                .map(Staff::getStaffNumber)
+                .collect(Collectors.toSet());
+    }
+
     /**
      * 判断是否为休息日（周六、周日）
      */
@@ -95,7 +139,8 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     }
 
     @Override
-    public Map<String, Object> getStatistics(Integer year, Integer month) {
+    public Map<String, Object> getStatistics(Integer year, Integer month, String route,
+                                             String employmentStatus, List<String> allowedRoutes) {
         Map<String, Object> result = new HashMap<>();
 
         LambdaQueryWrapper<MonthlySummary> wrapper = new LambdaQueryWrapper<>();
@@ -104,6 +149,21 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
         }
         if (month != null) {
             wrapper.eq(MonthlySummary::getMonth, month);
+        }
+
+        // 根据线路和人员状态过滤职号
+        Set<String> filteredStaffNumbers = getFilteredStaffNumbers(route, employmentStatus, allowedRoutes);
+        if (filteredStaffNumbers != null && filteredStaffNumbers.isEmpty()) {
+            result.put("totalStaff", 0);
+            result.put("totalWorkHours", BigDecimal.ZERO);
+            result.put("totalLate", 0);
+            result.put("totalEarlyLeave", 0);
+            result.put("totalAbsence", 0);
+            result.put("workHoursRanking", new ArrayList<>());
+            return result;
+        }
+        if (filteredStaffNumbers != null) {
+            wrapper.in(MonthlySummary::getStaffNumber, filteredStaffNumbers);
         }
 
         List<MonthlySummary> summaries = summaryMapper.selectList(wrapper);
@@ -213,7 +273,8 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
     }
 
     @Override
-    public void exportExcel(HttpServletResponse response, Integer year, Integer month) {
+    public void exportExcel(HttpServletResponse response, Integer year, Integer month,
+                            String route, String employmentStatus, List<String> allowedRoutes) {
         try {
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setCharacterEncoding("utf-8");
@@ -227,6 +288,19 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
             if (month != null) {
                 wrapper.eq(MonthlySummary::getMonth, month);
             }
+
+            // 根据线路和人员状态过滤职号
+            Set<String> filteredStaffNumbers = getFilteredStaffNumbers(route, employmentStatus, allowedRoutes);
+            if (filteredStaffNumbers != null && filteredStaffNumbers.isEmpty()) {
+                EasyExcel.write(response.getOutputStream(), MonthlySummary.class)
+                        .sheet("月度考勤汇总")
+                        .doWrite(new ArrayList<>());
+                return;
+            }
+            if (filteredStaffNumbers != null) {
+                wrapper.in(MonthlySummary::getStaffNumber, filteredStaffNumbers);
+            }
+
             List<MonthlySummary> list = summaryMapper.selectList(wrapper);
             log.info("导出月度汇总: year={}, month={}, 数据条数={}", year, month, list.size());
             
@@ -265,13 +339,23 @@ public class MonthlySummaryServiceImpl implements MonthlySummaryService {
         LocalDate endDate = startDate.plusMonths(1).minusDays(1);
         int daysInMonth = endDate.getDayOfMonth();
 
+        // 获取可考勤的人员职号列表（排除离职人员）
+        List<Staff> attendableStaffList = staffMapper.selectList(
+                new LambdaQueryWrapper<Staff>()
+                        .in(Staff::getEmploymentStatus, StaffStatusConstants.ATTENDABLE_STATUS)
+        );
+        Set<String> attendableStaffNumbers = attendableStaffList.stream()
+                .map(Staff::getStaffNumber)
+                .collect(Collectors.toSet());
+
         List<DailyAttendance> dailyList = attendanceMapper.selectList(
                 new LambdaQueryWrapper<DailyAttendance>()
                         .between(DailyAttendance::getAttendanceDate, startDate, endDate)
         );
 
-        // 按职号分组汇总
+        // 按职号分组汇总，仅包含可考勤人员
         Map<String, List<DailyAttendance>> groupedByStaff = dailyList.stream()
+                .filter(a -> attendableStaffNumbers.contains(a.getStaffNumber()))
                 .collect(Collectors.groupingBy(DailyAttendance::getStaffNumber));
 
         for (Map.Entry<String, List<DailyAttendance>> entry : groupedByStaff.entrySet()) {

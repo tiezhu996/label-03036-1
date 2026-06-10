@@ -10,7 +10,7 @@ import java.util.List;
 
 public interface StaffService {
 
-    Page<Staff> list(int page, int size, String keyword, List<String> routes);
+    Page<Staff> list(int page, int size, String keyword, String employmentStatus, List<String> routes);
 
     Staff getById(Long id);
 
@@ -20,9 +20,11 @@ public interface StaffService {
 
     void delete(Long id);
 
+    List<Staff> listAttendable(String route);
+
     ImportResultVO importExcel(MultipartFile file);
 
-    void exportExcel(HttpServletResponse response, String keyword, List<String> routes);
+    void exportExcel(HttpServletResponse response, String keyword, String employmentStatus, List<String> routes);
 
     void downloadTemplate(HttpServletResponse response);
 }
